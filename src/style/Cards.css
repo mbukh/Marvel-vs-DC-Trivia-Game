@@ -79,6 +79,10 @@
     position: absolute;
 }
 
+.swipe.out {
+    pointer-events: none;
+}
+
 .swipe.true h3 {
     background: linear-gradient(to right, #005020dd, #005020aa, transparent);
 }

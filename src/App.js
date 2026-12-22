@@ -1,7 +1,7 @@
 import "normalize.css";
 import "reset-css";
 import "./style/App.css";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { getRandomCharacters } from "./services/api";
 import {
     bgImages,
@@ -26,9 +26,9 @@ function App() {
     const [sides] = useState({ left: "DC", right: "Marvel" });
     const [cardsCount] = useState(5);
 
-    const handleAddPoint = () => {
+    const handleAddPoint = useCallback(() => {
         setPoints((prev) => (!finishGame ? prev + 1 : 0));
-    };
+    }, [finishGame]);
 
     const restartGame = () => {
         setFinishGame(false);

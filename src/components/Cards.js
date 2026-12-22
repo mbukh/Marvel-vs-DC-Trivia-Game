@@ -1,8 +1,135 @@
 import "../style/Cards.css";
 import { arrow } from "../assets/images/";
-import { createRef, useRef, useState, useMemo, useEffect } from "react";
+import {
+    createRef,
+    memo,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 // https://github.com/3DJakob/react-tinder-card-demo/blob/master/src/examples/Advanced.js
 import TinderCard from "react-tinder-card";
+
+const WELCOME_INDEX = -1;
+const PREVENT_SWIPE = ["up", "down"];
+
+// TinderCard adds new listeners on every render, which resets a drag in progress.
+// Memo and stable props keep score updates from re-rendering the cards.
+const SwipeCard = memo(function SwipeCard({
+    cardRef,
+    index,
+    className,
+    character,
+    canSwipe,
+    isSwiped,
+    onSwipe,
+    onLeftScreen,
+}) {
+    // TinderCard only counts fast flicks. Also accept a card dragged far
+    // to the side and released slowly
+    const handleDragStart = (e) => {
+        // Left button or a single finger only
+        if (!canSwipe || e.button || e.touches?.length > 1) return;
+        const { clientX, clientY } = e.touches ? e.touches[0] : e;
+        const minDistance = e.currentTarget.offsetWidth / 3;
+        const moveEvent = e.touches ? "touchmove" : "mousemove";
+        let last = { x: clientX, y: clientY, time: e.timeStamp };
+        let isVerticalFlick = false;
+        const handleMove = (e) => {
+            const { clientX: x, clientY: y } = e.touches ? e.touches[0] : e;
+            const moveX = Math.abs(x - last.x);
+            const moveY = Math.abs(y - last.y);
+            // Same speed limit as TinderCard, 0.5 px/ms
+            isVerticalFlick =
+                moveY > moveX && moveY > 0.5 * (e.timeStamp - last.time);
+            last = { x, y, time: e.timeStamp };
+        };
+        // A right-click may never send its mouseup, so contextmenu cancels too
+        const events = e.touches
+            ? ["touchend", "touchcancel"]
+            : ["mouseup", "contextmenu"];
+        const handleRelease = (e) => {
+            window.removeEventListener(moveEvent, handleMove);
+            events.forEach((ev) =>
+                window.removeEventListener(ev, handleRelease)
+            );
+            if (e.type === "touchcancel" || e.type === "contextmenu") return;
+            // TinderCard re-centres the card when any finger lifts
+            if (e.touches?.length || isVerticalFlick) return;
+            const end = e.changedTouches ? e.changedTouches[0] : e;
+            const dx = end.clientX - clientX;
+            const dy = end.clientY - clientY;
+            // Let TinderCard handle the release first
+            setTimeout(() => {
+                if (isSwiped(index)) return;
+                // Too short or too diagonal
+                if (Math.abs(dx) < minDistance) return;
+                if (Math.abs(dx) < Math.abs(dy) * 2) return;
+                cardRef.current?.swipe(dx > 0 ? "right" : "left");
+            });
+        };
+        window.addEventListener(moveEvent, handleMove);
+        events.forEach((ev) => window.addEventListener(ev, handleRelease));
+    };
+
+    return (
+        <TinderCard
+            ref={cardRef}
+            className={className}
+            onSwipe={() => onSwipe(index)}
+            onCardLeftScreen={(dir) => onLeftScreen(dir, index)}
+            flickOnSwipe={canSwipe}
+            preventSwipe={PREVENT_SWIPE}
+        >
+            <div onMouseDown={handleDragStart} onTouchStart={handleDragStart}>
+                {character ? (
+                    <div
+                        className="card"
+                        style={{
+                            backgroundImage: "url(" + character.images.lg + ")",
+                        }}
+                    >
+                        <h3>{character.name}</h3>
+                    </div>
+                ) : (
+                    <WelcomeCard />
+                )}
+            </div>
+        </TinderCard>
+    );
+});
+
+const getTopCard = (characters, swipedCards) => {
+    let topCard = characters.length - 1;
+    while (swipedCards.includes(topCard)) topCard--;
+    return topCard;
+};
+
+function WelcomeCard() {
+    return (
+        <div className="card welcome">
+            <p>This card is here to welcome you to the game.</p>
+            <p>
+                Can you guess whether the character on the card is a superhero
+                or supervillain from Marvel or DC comics?
+            </p>
+            <p>Don't you dare fail!</p>
+            <h3>
+                Swipe or Press
+                <span
+                    className="arrow left"
+                    style={{ backgroundImage: `url(${arrow})` }}
+                ></span>
+                <span
+                    className="arrow right"
+                    style={{ backgroundImage: `url(${arrow})` }}
+                ></span>
+            </h3>
+        </div>
+    );
+}
 
 function Cards({
     characters,
@@ -12,9 +139,9 @@ function Cards({
     setFinishGame,
     roundCount,
 }) {
-    const [currentIndex, setCurrentIndex] = useState(characters.length - 1);
-    // deal with outOfFrameHandler closure not getting the most resent finishGame
-    const currentIndexRef = useRef(currentIndex);
+    const [swipedCards, setSwipedCards] = useState([]);
+    // Same list, readable from handlers before the next render
+    const swipedCardsRef = useRef(swipedCards);
     const answerRefs = useRef([]);
     const childRefs = useMemo(
         () => [...Array(characters.length)].map((i) => createRef()),
@@ -22,67 +149,50 @@ function Cards({
     );
     const welcomeCardRef = useRef(null);
 
-    const updateCurrentIndex = (val) => {
-        setCurrentIndex(val);
-        currentIndexRef.current = val;
-    };
+    const isSwiped = useCallback(
+        (index) => swipedCardsRef.current.includes(index),
+        []
+    );
 
-    const swiped = (direction, index) => {
-        // Skip welcome card
-        if (direction === "ignore") {
-            console.log("welcome card is out");
-            welcomeCardRef.isOut = true;
-            return;
-        }
-        // set last direction
-        const currentRef = childRefs[index].current;
-        // Debounce multiple events at a time
-        clearTimeout(currentRef?.cardSwipedTimeout);
-        currentRef.cardSwipedTimeout = setTimeout(() => {
-            console.log("Swiped #", index);
-            // decrease current index
-            updateCurrentIndex(index - 1);
-            console.log("CurrentIndex #", currentIndex);
-        }, 100);
-    };
+    const swiped = useCallback((index) => {
+        if (swipedCardsRef.current.includes(index)) return;
+        swipedCardsRef.current = [...swipedCardsRef.current, index];
+        setSwipedCards(swipedCardsRef.current);
+    }, []);
 
-    const outOfFrame = (direction, index) => {
-        const currentCardRef = childRefs[index].current;
-        const cardPlayed = answerRefs.current[index] !== undefined;
-        if (cardPlayed) return;
-        // Debounce multiple events at a time
-        clearTimeout(currentCardRef?.cardOffFrameTimeout);
-        currentCardRef.cardOffFrameTimeout = setTimeout(() => {
-            if (currentIndexRef.current < 0) setFinishGame(true);
-            console.log(
-                `#${index} left the screen to the ${direction}! Current id:${currentIndexRef.current}`
-            );
+    const outOfFrame = useCallback(
+        (direction, index) => {
+            const cardPlayed = answerRefs.current[index] !== undefined;
+            if (index === WELCOME_INDEX || cardPlayed) return;
             const cardPublisher = characters[index].biography.publisher;
             const correctAnswer = cardPublisher.includes(sides[direction]);
-            if (correctAnswer) addPoint();
             answerRefs.current[index] = correctAnswer.toString();
-        }, 50);
-    };
-
-    // Card swiped but haven't not exited the screen
-    // const swiped = (dir, index) => {};
+            if (correctAnswer) addPoint();
+            // Cards can leave in any order, so wait for all of them
+            if (characters.every((_, i) => answerRefs.current[i] !== undefined))
+                setFinishGame(true);
+        },
+        [characters, sides, addPoint, setFinishGame]
+    );
 
     // New round
     useEffect(() => {
-        console.log("New round. Current index:", currentIndex);
-
         const keydownHandler = (e) => {
             const direction =
                 e.keyCode === 37 ? "left" : e.keyCode === 39 ? "right" : false;
-            if (!direction || currentIndex < 0) return;
-            if (welcomeCardRef.current && !welcomeCardRef.isOut)
+            // A held key must not throw away the whole deck
+            if (!direction || e.repeat) return;
+            if (welcomeCardRef.current && !isSwiped(WELCOME_INDEX)) {
                 welcomeCardRef.current.swipe(direction);
-            else childRefs[currentIndex].current.swipe(direction);
+                return;
+            }
+            const topCard = getTopCard(characters, swipedCardsRef.current);
+            if (topCard >= 0) childRefs[topCard].current.swipe(direction);
         };
         document.addEventListener("keydown", keydownHandler);
         // Remove event before next level
         return () => document.removeEventListener("keydown", keydownHandler);
-    }, [roundCount, childRefs, currentIndex]);
+    }, [characters, childRefs, isSwiped]);
 
     // Finish Game routine
     useEffect(() => {
@@ -117,58 +227,39 @@ function Cards({
         );
     }, [finishGame, characters, childRefs, sides, answerRefs]);
 
+    const topCard = getTopCard(characters, swipedCards);
+
+    // A card on its way out can't be grabbed again
+    const outClass = (index) =>
+        !finishGame && swipedCards.includes(index) ? " out" : "";
+
     return (
         <div className="Card_container">
             {characters.map((character, index) => (
-                <TinderCard
+                <SwipeCard
                     key={character.id}
-                    ref={childRefs[index]}
-                    className={`swipe ch${character.id}`}
-                    onSwipe={(dir) => swiped(dir, index)}
-                    onCardLeftScreen={(dir) => outOfFrame(dir, index)}
-                    flickOnSwipe={!finishGame && index === currentIndex}
-                    preventSwipe={[`up`, `down`]}
-                >
-                    <div
-                        className="card"
-                        style={{
-                            backgroundImage: "url(" + character.images.lg + ")",
-                        }}
-                    >
-                        <h3>{character.name}</h3>
-                    </div>
-                </TinderCard>
+                    cardRef={childRefs[index]}
+                    index={index}
+                    className={`swipe ch${character.id}${outClass(index)}`}
+                    character={character}
+                    canSwipe={!finishGame && index === topCard}
+                    isSwiped={isSwiped}
+                    onSwipe={swiped}
+                    onLeftScreen={outOfFrame}
+                />
             ))}
 
             {roundCount === 1 && (
-                <TinderCard
-                    ref={welcomeCardRef}
+                <SwipeCard
                     key="welcome"
-                    className="swipe welcome"
-                    onSwipe={(dir) => swiped("ignore", -1)}
-                    onCardLeftScreen={() => true}
-                    preventSwipe={[`up`, `down`]}
-                >
-                    <div className="card welcome">
-                        <p>This card is here to welcome you to the game.</p>
-                        <p>
-                            Can you guess whether the character on the card is a
-                            superhero or supervillain from Marvel or DC comics?
-                        </p>
-                        <p>Don't you dare fail!</p>
-                        <h3>
-                            Swipe or Press
-                            <span
-                                className="arrow left"
-                                style={{ backgroundImage: `url(${arrow})` }}
-                            ></span>
-                            <span
-                                className="arrow right"
-                                style={{ backgroundImage: `url(${arrow})` }}
-                            ></span>
-                        </h3>
-                    </div>
-                </TinderCard>
+                    cardRef={welcomeCardRef}
+                    index={WELCOME_INDEX}
+                    className={`swipe welcome${outClass(WELCOME_INDEX)}`}
+                    canSwipe
+                    isSwiped={isSwiped}
+                    onSwipe={swiped}
+                    onLeftScreen={outOfFrame}
+                />
             )}
         </div>
     );
