@@ -96,6 +96,8 @@ function App() {
                 {showRestart && (
                     <button
                         className="restart"
+                        aria-label="Next round"
+                        autoFocus
                         style={{ backgroundImage: `url(${restart})` }}
                         onClick={restartGame}
                     ></button>
