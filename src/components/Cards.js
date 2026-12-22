@@ -254,7 +254,7 @@ function Cards({
                     key="welcome"
                     cardRef={welcomeCardRef}
                     index={WELCOME_INDEX}
-                    className={`swipe welcome${outClass(WELCOME_INDEX)}`}
+                    className="swipe welcome"
                     canSwipe
                     isSwiped={isSwiped}
                     onSwipe={swiped}
