@@ -8,7 +8,7 @@ const getRandomCharacters = (number, publishers) => {
         )
     );
     const charactersId = getRandomNonRepeatingNumbers({
-        min: 1,
+        min: 0,
         max: characters.length - 1,
         count: number,
     });

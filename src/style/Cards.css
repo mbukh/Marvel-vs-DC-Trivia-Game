@@ -3,6 +3,7 @@
     width: min(400px, 75vw);
     height: min(60vh, 600px);
     border-radius: 10px;
+    background-color: #333;
     background-position: center;
     background-size: cover;
     cursor: pointer;
@@ -76,6 +77,10 @@
 
 .swipe {
     position: absolute;
+}
+
+.swipe.out {
+    pointer-events: none;
 }
 
 .swipe.true h3 {
