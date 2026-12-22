@@ -40,6 +40,8 @@ function App() {
 
     useEffect(() => {
         if (!isLoading) return;
+        let cancelled = false;
+        let loadingTimeout;
         // Images preloader
         const characters = getRandomCharacters(cardsCount, publishers);
         const imagesToPreload = characters.map(
@@ -51,18 +53,21 @@ function App() {
             image.src = url;
             images.push(image);
         });
-        // Wait for all images to load
-        Promise.all(images.map((image) => image.decode()))
-            .then(() => {
-                setCharacters(characters);
-                // Let loading animation happen
-                setTimeout(() => {
-                    setIsLoading(false);
-                }, 2200);
-            })
-            .catch((err) => console.error(err));
+        // Wait for all images to load. A failed one must not block the round
+        Promise.all(
+            images.map((image) => image.decode().catch(console.error))
+        ).then(() => {
+            if (cancelled) return;
+            setCharacters(characters);
+            // Let loading animation happen
+            loadingTimeout = setTimeout(() => {
+                setIsLoading(false);
+            }, 2200);
+        });
         // Clean up the image objects
         return () => {
+            cancelled = true;
+            clearTimeout(loadingTimeout);
             images.forEach((image) => URL.revokeObjectURL(image.src));
         };
     }, [isLoading, publishers, cardsCount]);
