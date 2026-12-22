@@ -1,8 +1,8 @@
-[![Netlify Status](https://api.netlify.com/api/v1/badges/d6374334-420d-40be-8e7c-caca5a5577f5/deploy-status)](https://app.netlify.com/sites/mbukh-comics-match-game/deploys)
+[![Deploy to GitHub Pages](https://github.com/mbukh/Marvel-vs-DC-Trivia-Game/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/mbukh/Marvel-vs-DC-Trivia-Game/actions/workflows/deploy.yml)
 
 # Marvel vs DC Cards
 
-[Play Demo](https://marvel-vs-dc-cards.netlify.app)
+[Play Demo](https://mbukh.github.io/Marvel-vs-DC-Trivia-Game/)
 
 This is a matching game app built using React. The app displays a set of cards, each featuring a superhero or supervillain from either DC or Marvel comics. The user's task is to match characters from the same publisher by swiping left or right on the cards.
 
